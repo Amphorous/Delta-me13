@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.core.annotation.Order;
 import org.springframework.context.event.EventListener;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.data.redis.core.RedisCallback;
@@ -81,6 +82,11 @@ public class AvatarInfoRedisLoader {
     private volatile Map<String, Set<String>> avatarIdsByPath = Map.of();
     private volatile Map<String, Set<String>> avatarIdsByElement = Map.of();
 
+    // StartupAssetRefresh runs after this, so its fresh download is never
+    // overwritten by the bundled copies loaded here.
+    public static final int READY_ORDER = 0;
+
+    @Order(READY_ORDER)
     @EventListener(ApplicationReadyEvent.class)
     public void onApplicationReady() {
         loadFromClasspath();

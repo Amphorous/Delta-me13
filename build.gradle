@@ -3,7 +3,6 @@
  * ---------------------------------
  * This Gradle build script configures a Spring Boot application
  * with support for MongoDB, Neo4j, OpenAPI, OAuth2, and Feign clients.
- * It also includes a custom build task to generate metadata via Python.
  */
 
 plugins {
@@ -101,71 +100,4 @@ tasks.named('bootRun') {
     // hangs ~40s per address then throws ConnectException/ClosedChannelException
     // in AssetSyncService on every boot. Forcing IPv4 skips the dead route.
     jvmArgs = ['-Djava.net.preferIPv4Stack=true']
-}
-
-/*
- * Custom Gradle tasks: syncGithubHsr + generateHonkerMeta
- * -------------------------------------------------------
- * 1. syncGithubHsr:
- *    Runs `scripts/sync_github_hsr.py` to update and archive assets.
- *
- * 2. generateHonkerMeta:
- *    Runs `scripts/regen_honker_meta.py` to regenerate honker_meta.json.
- *
- * The second depends on the first, and both run before Java compilation.
- */
-
-def isWindows = System.getProperty('os.name').toLowerCase().contains('windows')
-def pythonCommand
-if (isWindows) {
-    def venv1 = new File('scripts/.venv')
-    def venv2 = new File('scripts/venv')
-
-    if (venv1.exists()) {
-        pythonCommand = 'scripts\\.venv\\Scripts\\python'
-    } else if (venv2.exists()) {
-        pythonCommand = 'scripts\\venv\\Scripts\\python'
-    } else {
-        pythonCommand = 'py'
-    }
-} else {
-    def linuxVenv = new File(projectDir, 'scripts/venv/bin/python3')
-    pythonCommand = linuxVenv.exists() ? linuxVenv.absolutePath : 'python3'
-}
-
-
-tasks.register('syncGithubHsr', Exec) {
-    description = 'Syncs GitHub HSR assets and archives old ones'
-    group = 'build setup'
-
-    commandLine pythonCommand, 'scripts/sync_github_hsr.py'
-
-    standardOutput = System.out
-    errorOutput = System.err
-}
-
-tasks.register('generateHonkerMeta', Exec) {
-    description = 'Generates honker_meta.json using Python'
-    group = 'build setup'
-
-    // This script depends on syncGithubHsr running first
-    dependsOn tasks.named('syncGithubHsr')
-
-    commandLine pythonCommand, 'scripts/regen_honker_meta.py'
-
-    standardOutput = System.out
-    errorOutput = System.err
-}
-
-// Ensures the metadata generation runs before Java compilation
-compileJava.dependsOn(generateHonkerMeta)
-
-// Bundle the raw avatar/rank/skill JSONs (downloaded by syncGithubHsr) into the jar
-// under assets/, next to honker_meta.json — read at startup by AvatarInfoRedisLoader.
-tasks.named('processResources') {
-    dependsOn tasks.named('syncGithubHsr')
-    from('scripts/assetsNew') {
-        include 'avatars.json', 'ranks.json', 'skills.json', 'pfps.json'
-        into 'assets'
-    }
 }
