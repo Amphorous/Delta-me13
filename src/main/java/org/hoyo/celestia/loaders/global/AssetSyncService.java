@@ -6,10 +6,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -31,7 +28,7 @@ public class AssetSyncService {
             "pfps", "store/hsr/pfps.json"
     );
 
-    private final HttpClient httpClient = HttpClient.newHttpClient();
+    private final AssetDownloader assetDownloader;
     private final ObjectMapper mapper = new ObjectMapper();
 
     // SHAs of the last download that was fully PROCESSED downstream (meta
@@ -45,6 +42,10 @@ public class AssetSyncService {
     // last successfully downloaded copy of each file — lets a partial change still
     // yield a FULL assets map, since MetaRegenService rebuilds the whole meta object
     private final Map<String, JsonNode> cachedAssets = new LinkedHashMap<>();
+
+    public AssetSyncService(AssetDownloader assetDownloader) {
+        this.assetDownloader = assetDownloader;
+    }
 
     /**
      * assets: full name->json map when anything was (re)downloaded, null when
@@ -140,16 +141,7 @@ public class AssetSyncService {
         return sha.length() > 7 ? sha.substring(0, 7) : sha;
     }
 
-    private String fetchUrl(String url) throws IOException, InterruptedException {
-        HttpRequest request = HttpRequest.newBuilder()
-                .uri(URI.create(url))
-                .header("Accept", "application/json")
-                .GET()
-                .build();
-        HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
-        if (response.statusCode() != 200) {
-            throw new IOException("HTTP " + response.statusCode() + " from " + url);
-        }
-        return response.body();
+    private String fetchUrl(String url) throws IOException {
+        return new String(assetDownloader.download(url), StandardCharsets.UTF_8);
     }
 }
