@@ -92,12 +92,27 @@ dependencyManagement {
 tasks.named('test') {
     // Configures tests to use JUnit Platform
     useJUnitPlatform()
+    // Never let tests reach the real databases named in remuria.env or .env.
+    // System properties win over both files, and .invalid never resolves.
+    systemProperty 'SPRING_DATA_REDIS_HOST', 'db.invalid'
+    systemProperty 'SPRING_DATA_NEO4J_URI', 'bolt://db.invalid:7687'
+    systemProperty 'SPRING_DATA_MONGODB_HOST', 'db.invalid'
+}
+
+// Reads one value the way the app does: a real environment variable first, then
+// this repo's .env, then the shared ../remuria.env.
+def envSetting = { String name, String fallback ->
+    def values = new Properties()
+    ['../remuria.env', '.env'].each { path ->
+        def envFile = file(path)
+        if (envFile.exists()) envFile.withInputStream { values.load(it) }
+    }
+    System.getenv(name) ?: values.getProperty(name, fallback)
 }
 
 tasks.named('bootRun') {
-    // This machine's outbound IPv6 to raw.githubusercontent.com (dual-stack,
-    // unlike the IPv4-only api.github.com) is blackholed, so Java's HttpClient
-    // hangs ~40s per address then throws ConnectException/ClosedChannelException
-    // in AssetSyncService on every boot. Forcing IPv4 skips the dead route.
-    jvmArgs = ['-Djava.net.preferIPv4Stack=true']
+    // For networks where IPv6 is broken: set FORCE_IPV4=true in an env file.
+    if (envSetting('FORCE_IPV4', 'false').trim() == 'true') {
+        jvmArgs = ['-Djava.net.preferIPv4Stack=true']
+    }
 }

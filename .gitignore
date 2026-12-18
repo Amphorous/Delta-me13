@@ -73,3 +73,6 @@ build/
 
 RemuriaForHSR/
 
+### Machine-specific ###
+.env
+/logs/
